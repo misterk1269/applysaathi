@@ -61,19 +61,19 @@ async def upload_document(
     mime_type, ext = validate_upload_magic_bytes(content, file.content_type or "application/octet-stream")
 
     client = SupabaseUserClient(settings, user.access_token)
-    timestamp = int(time.time())
+    timestamp = time.time_ns()
     # Must start with <user_id>/ to satisfy User_document RLS policy: (storage.foldername(name))[1] = auth.uid()::text
     object_path = f"{user.id}/{document_type}_{timestamp}{ext}"
 
     await client.upload_storage_object(object_path, content, mime_type)
 
-    # Remove previous record of same document_type (replace cleanly since no UPDATE policy exists on user_documents)
-    existing_docs = await client.list_documents(user.id)
-    for old_doc in existing_docs:
-        if old_doc.get("document_type") == document_type:
-            await client.delete_document_record(user.id, old_doc["id"])
-            if old_doc.get("file_path") and old_doc["file_path"] != object_path:
-                await client.delete_storage_object(old_doc["file_path"])
+    # Photo aur signature ek hi rehte hain; marksheet/certificates kai rakh sakte hain
+    if document_type in ("photo", "signature"):
+        for old_doc in await client.list_documents(user.id):
+            if old_doc.get("document_type") == document_type:
+                await client.delete_document_record(user.id, old_doc["id"])
+                if old_doc.get("file_path") and old_doc["file_path"] != object_path:
+                    await client.delete_storage_object(old_doc["file_path"])
 
     record = await client.create_document_record(user.id, document_type, object_path)
     signed_url = await client.create_signed_url(object_path, expires_in=300)

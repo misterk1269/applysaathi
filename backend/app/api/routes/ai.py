@@ -133,6 +133,19 @@ async def ai_chat(
             job_cards=job_cards,
         )
 
+    # Chatbot ko documents aur applications bhi pata hon; inke na milne par chat band na ho
+    try:
+        documents = sorted({d["document_type"] for d in await client.list_documents(user.id)})
+    except Exception:
+        documents = []
+    try:
+        applications = [
+            f"{(a.get('jobs') or {}).get('title') or a.get('job_id')}: {a.get('status')}"
+            for a in (await client.list_applications(user.id))[:5]
+        ]
+    except Exception:
+        applications = []
+
     ai_configured, is_fallback, result = await chat_with_assistant(
         settings=settings,
         message=body.message,
@@ -141,6 +154,8 @@ async def ai_chat(
         job=job,
         pending_field=body.pending_field,
         history=body.history,
+        documents=documents,
+        applications=applications,
     )
 
     extracted_clean: Dict[str, Any] = {}
@@ -160,6 +175,8 @@ async def ai_chat(
         cleaned, err = clean_field(field, item.get("value"))
         if err or not cleaned:
             continue
+        if str(profile.get(field) or "").strip().casefold() == cleaned.strip().casefold():
+            continue  # pehle se profile mein hai
         try:
             confidence = float(item.get("confidence", 0))
         except (TypeError, ValueError):

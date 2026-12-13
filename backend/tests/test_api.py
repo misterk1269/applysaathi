@@ -188,3 +188,30 @@ def test_profile_validate_and_gemini_fallback_with_mocked_user(monkeypatch):
         assert "Domicile" in chat_body["answer"]
     finally:
         app.dependency_overrides.clear()
+
+
+def test_existing_draft_is_reused(monkeypatch):
+    from app.services.supabase_service import SupabaseUserClient
+
+    async def fake_get_job(_self, _job_id):
+        return {"id": "j1"}
+
+    async def fake_list(_self, _user_id):
+        return [
+            {"id": "done", "job_id": "j1", "status": "submitted_demo"},
+            {"id": "open", "job_id": "j1", "status": "in_progress"},
+        ]
+
+    monkeypatch.setattr(SupabaseUserClient, "get_job", fake_get_job)
+    monkeypatch.setattr(SupabaseUserClient, "list_applications", fake_list)
+    app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(
+        id="u1", phone="", user_metadata={}, access_token="t"
+    )
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        supabase_url="https://example.supabase.co", supabase_publishable_key="test"
+    )
+    try:
+        resp = client.post("/api/applications", json={"job_id": "j1", "status": "draft"})
+        assert resp.json()["application"]["id"] == "open"
+    finally:
+        app.dependency_overrides.clear()

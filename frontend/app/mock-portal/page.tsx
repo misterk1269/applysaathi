@@ -470,6 +470,14 @@ function MockPortalContent() {
               This was a safe local demonstration. No real government portal was
               contacted.
             </p>
+            {applicationId && (
+              <Link
+                href={`/applications/${applicationId}/view`}
+                className="mt-6 mr-3 inline-flex min-h-11 items-center rounded-xl bg-ok px-5 text-sm font-semibold text-white"
+              >
+                View / Print Form
+              </Link>
+            )}
             <Link
               href="/applications"
               className="mt-6 inline-flex min-h-11 items-center rounded-xl bg-ink px-5 text-sm font-semibold text-white"

@@ -136,13 +136,15 @@ export default function ChatPage() {
         setSuggestedPrompts(res.suggested_prompts);
       }
 
-      if (Object.keys(res.extracted_fields || {}).length > 0) {
-        await apiFetch("/api/profile", {
-          method: "PUT",
-          body: JSON.stringify(res.extracted_fields),
-        });
-        await refreshProfile();
-      }
+      // Koi bhi detail bina "haan" ke profile mein save nahi hoti
+      const toConfirm = [
+        ...Object.entries(res.extracted_fields || {}).map(([field, value]) => ({
+          field,
+          value: String(value),
+          confidence: 1,
+        })),
+        ...(res.needs_confirmation || []),
+      ];
 
       setTurns((prev) => [
         ...prev,
@@ -150,7 +152,7 @@ export default function ChatPage() {
           role: "assistant",
           text: res.answer,
           isFallback: res.is_fallback,
-          needsConfirmation: res.needs_confirmation,
+          needsConfirmation: toConfirm,
           ambiguous: res.ambiguous,
           jobCards: res.job_cards,
         },
@@ -454,7 +456,10 @@ export default function ChatPage() {
               )}
 
               {turn.needsConfirmation && turn.needsConfirmation.length > 0 && (
-                <div className="mt-2 flex flex-wrap gap-2">
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <span className="text-xs text-muted">
+                    {lang === "hi" ? "सही हो तो सेव करने के लिए दबाएँ:" : "Tap to save if correct:"}
+                  </span>
                   {turn.needsConfirmation.map((item) => (
                     <button
                       key={`${item.field}-${item.value}`}

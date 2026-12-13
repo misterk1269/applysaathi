@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import logging
@@ -9,7 +10,11 @@ from typing import Any, Dict, List, Optional
 import httpx
 
 from app.config import Settings
-from app.services.validation_service import clean_field, normalize_indic_digits
+from app.services.validation_service import (
+    REQUIRED_PROFILE_FIELDS,
+    clean_field,
+    normalize_indic_digits,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +42,12 @@ SYSTEM_CHAT_PROMPT = (
     "1. Include in 'fields' ONLY details the user actually stated in USER MESSAGE. Never invent or guess.\n"
     "2. Never invent official job deadlines, age relaxations, vacancies, or links not present in JOB CONTEXT.\n"
     "3. If the user asks about a form term (e.g. domicile, OBC-NCL, EWS, passing year), eligibility, or missing profile fields, set help=true and answer clearly in 'answer' using simple words.\n"
-    "4. If CURRENT PENDING FORM QUESTION is provided and the user gives a bare answer, assign it to that field."
+    "4. If CURRENT PENDING FORM QUESTION is provided and the user gives a bare answer, assign it to that field.\n"
+    "5. PROFILE CONTEXT and UPLOADED DOCUMENTS are what the user has already given. Never ask for or call missing anything "
+    "present there. Use only MISSING PROFILE FIELDS and MISSING DOCUMENTS to say what is left.\n"
+    "6. You know only that a document was uploaded, not what is written in it. Never claim to have read or verified it.\n"
+    "7. Compare the user's qualification with JOB CONTEXT. If it is not enough, say so plainly before discussing form fields.\n"
+    "8. Details in 'fields' are saved only after the user confirms. Ask them to confirm; never say they are already saved."
 )
 
 DOC_OCR_PROMPT = (
@@ -142,6 +152,8 @@ async def _call_llm(
                     },
                 )
 
+        if resp.status_code >= 400:
+            logger.warning("LLM returned HTTP %s", resp.status_code)
         if resp.status_code in (429, 500, 503):
             return {"_error": "busy"}
         if resp.status_code in (401, 403):
@@ -173,6 +185,7 @@ def deterministic_chat_fallback(
     lang: str = "en",
     pending_field: Optional[str] = None,
     profile: Optional[Dict[str, Any]] = None,
+    documents: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
     """Preserves prototype `ext()` regex/Indic-digit extraction as a clearly labelled non-AI fallback."""
     text = normalize_indic_digits(message)
@@ -247,10 +260,18 @@ def deterministic_chat_fallback(
             if lang == "hi"
             else "Central government jobs typically require an OBC-NCL (Non-Creamy Layer) certificate, while some state notices specify OBC-A or OBC-B."
         )
+    elif any(w in low for w in ("document", "दस्तावेज़", "dastavej")):
+        have = ", ".join(documents or []) or ("कोई नहीं" if lang == "hi" else "none")
+        need = ", ".join(_missing_documents(documents)) or ("कोई नहीं" if lang == "hi" else "none")
+        answer = (
+            f"अपलोड हो चुके: {have}। अभी बाकी: {need}।"
+            if lang == "hi"
+            else f"Already uploaded: {have}. Still missing: {need}."
+        )
     elif "missing" in low or "बाकी" in low or "incomplete" in low:
         missing = [
             k
-            for k in ("full_name", "father_name", "mother_name", "dob", "gender", "category", "qualification", "pincode")
+            for k in REQUIRED_PROFILE_FIELDS
             if not (profile or {}).get(k)
         ]
         answer = (
@@ -266,9 +287,9 @@ def deterministic_chat_fallback(
         )
     else:
         answer = (
-            "Gemini API कुंजी सेट नहीं होने के कारण अभी केवल बेसिक नियम-आधारित सहायता चालू है। कृपया पूरा विवरण सीधे प्रोफ़ाइल पेज से भरें या backend/.env में GEMINI_API_KEY जोड़ें।"
+            "अभी सिर्फ़ बेसिक सहायता चालू है, इसलिए इस सवाल का पूरा जवाब नहीं दे सकता।"
             if lang == "hi"
-            else "Gemini API key is not configured on the backend, so only basic rule-based fallback is active. Add GEMINI_API_KEY in backend/.env for full conversational Hindi/English AI guidance."
+            else "Only basic help is available right now, so I can't fully answer this question."
         )
 
     return {
@@ -280,6 +301,10 @@ def deterministic_chat_fallback(
     }
 
 
+def _missing_documents(documents: Optional[List[str]]) -> List[str]:
+    return [d for d in ("photo", "signature", "marksheet") if d not in (documents or [])]
+
+
 async def chat_with_assistant(
     settings: Settings,
     message: str,
@@ -288,10 +313,12 @@ async def chat_with_assistant(
     job: Optional[Dict[str, Any]] = None,
     pending_field: Optional[str] = None,
     history: Optional[List[Dict[str, str]]] = None,
+    documents: Optional[List[str]] = None,
+    applications: Optional[List[str]] = None,
 ) -> tuple[bool, bool, Dict[str, Any]]:
     """Returns (ai_configured, is_fallback, parsed_payload)."""
     if not settings.gemini_ready:
-        return False, True, deterministic_chat_fallback(message, lang, pending_field, profile)
+        return False, True, deterministic_chat_fallback(message, lang, pending_field, profile, documents)
 
     safe_profile = {
         k: v
@@ -304,6 +331,9 @@ async def chat_with_assistant(
             "dob",
             "gender",
             "category",
+            "mobile_number",
+            "email",
+            "address",
             "district",
             "pincode",
             "qualification",
@@ -335,17 +365,24 @@ async def chat_with_assistant(
         f"UI LANGUAGE: {lang}\n"
         f"CURRENT PENDING FORM QUESTION: {pending_field or 'none'}\n"
         f"PROFILE CONTEXT: {json.dumps(safe_profile, ensure_ascii=False)}\n"
+        f"MISSING PROFILE FIELDS: {', '.join(k for k in REQUIRED_PROFILE_FIELDS if not profile.get(k)) or 'none'}\n"
+        f"UPLOADED DOCUMENTS: {', '.join(documents or []) or 'none'}\n"
+        f"MISSING DOCUMENTS: {', '.join(_missing_documents(documents)) or 'none'}\n"
+        f"USER APPLICATIONS: {'; '.join(applications or []) or 'none'}\n"
         f"JOB CONTEXT: {json.dumps(safe_job, ensure_ascii=False)}\n"
         f"RECENT CONVERSATION:\n{recent_lines or 'none'}\n"
         f"USER MESSAGE: {message}"
     )
 
     result = await _call_llm(settings, SYSTEM_CHAT_PROMPT, prompt)
+    if result and result.get("_error") == "busy":
+        await asyncio.sleep(2)
+        result = await _call_llm(settings, SYSTEM_CHAT_PROMPT, prompt)
     if result is None:
-        return False, True, deterministic_chat_fallback(message, lang, pending_field, profile)
+        return False, True, deterministic_chat_fallback(message, lang, pending_field, profile, documents)
     if "_error" in result:
         err = result["_error"]
-        fallback = deterministic_chat_fallback(message, lang, pending_field, profile)
+        fallback = deterministic_chat_fallback(message, lang, pending_field, profile, documents)
         if err == "invalid_key":
             fallback["answer"] = (
                 "Gemini API कुंजी अमान्य है। कृपया backend/.env में सही GEMINI_API_KEY जाँचें।"
@@ -353,6 +390,12 @@ async def chat_with_assistant(
                 else "The configured Gemini API key was rejected. Please verify GEMINI_API_KEY in backend/.env."
             )
             return False, True, fallback
+        note = (
+            "AI अभी व्यस्त है या उसकी limit पूरी हो गई है। थोड़ी देर बाद दोबारा पूछें।"
+            if lang == "hi"
+            else "The AI is busy or over its usage limit. Please ask again in a minute."
+        )
+        fallback["answer"] = f"{note}\n\n{fallback['answer']}"
         return True, True, fallback
     return True, False, result
 

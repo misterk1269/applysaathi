@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, useSearchParams } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   CheckCircle2,
@@ -44,9 +44,25 @@ const FORM_KEYS = [
   "percentage",
 ];
 
+// Ek job ke liye ek hi baar draft banane ki request jaaye (effect dobara chale tab bhi)
+const pendingDrafts = new Map<string, Promise<{ application: ApplicationItem }>>();
+
+function createDraft(jobId: string) {
+  let request = pendingDrafts.get(jobId);
+  if (!request) {
+    request = apiFetch<{ application: ApplicationItem }>("/api/applications", {
+      method: "POST",
+      body: JSON.stringify({ job_id: jobId, status: "in_progress" }),
+    }).finally(() => pendingDrafts.delete(jobId));
+    pendingDrafts.set(jobId, request);
+  }
+  return request;
+}
+
 export default function GuidedApplyJobPage() {
   const params = useParams<{ jobId: string }>();
   const searchParams = useSearchParams();
+  const router = useRouter();
   const applicationIdParam = searchParams.get("applicationId");
   const { lang, setLang, profile } = useAppContext();
 
@@ -88,16 +104,15 @@ export default function GuidedApplyJobPage() {
           );
           appRow = appRes.application;
         } else {
-          const created = await apiFetch<{ application: ApplicationItem }>(
-            "/api/applications",
-            {
-              method: "POST",
-              body: JSON.stringify({ job_id: params.jobId, status: "in_progress" }),
-            },
-          );
+          const created = await createDraft(params.jobId);
           appRow = created.application;
         }
         if (!active || !appRow) return;
+        // Submit ho chuka form edit nahi hota, uski print copy dikhao
+        if (appRow.status === "submitted_demo") {
+          router.replace(`/applications/${appRow.id}/view`);
+          return;
+        }
         setApplication(appRow);
 
         const seeded: Record<string, string> = {};
@@ -124,7 +139,7 @@ export default function GuidedApplyJobPage() {
     return () => {
       active = false;
     };
-  }, [params.jobId, applicationIdParam, lang, profile]);
+  }, [params.jobId, applicationIdParam, lang, profile, router]);
 
   // Chat ke "+" se upload hone par photo/signature status turant update ho
   useEffect(() => {

@@ -34,6 +34,11 @@ async def create_application_draft(
     if not job:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Selected job not found.")
 
+    # Isi job ka adhoora draft pehle se ho to wahi wapas do, naya mat banao
+    for existing in await client.list_applications(user.id):
+        if existing.get("job_id") == body.job_id and existing.get("status") != "submitted_demo":
+            return {"application": existing}
+
     profile = (await client.get_profile(user.id)) or {}
     # Seed draft application_data from saved profile without overwriting explicit values passed by user
     seeded: Dict[str, Any] = {}

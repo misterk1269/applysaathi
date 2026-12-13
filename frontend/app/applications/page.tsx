@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { ArrowRight, FileCheck2, Trash2 } from "lucide-react";
+import { ArrowRight, FileCheck2, FileText, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { EmptyState } from "@/components/EmptyState";
 import { SkeletonCard } from "@/components/SkeletonCard";
@@ -127,15 +127,24 @@ export default function ApplicationsPage() {
 
                 <div className="flex flex-wrap items-center gap-2">
                   <Link
-                    href={`/apply/${app.job_id}?applicationId=${app.id}`}
-                    className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-ink px-4 text-xs font-semibold text-white hover:bg-ink-2"
+                    href={`/applications/${app.id}/view`}
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-line px-3 text-xs font-semibold text-ink hover:bg-slate-50"
                   >
-                    <span>
-                      {lang === "hi" ? "समीक्षा / जारी रखें" : "Review / Continue"}
-                    </span>
-                    <ArrowRight className="h-3.5 w-3.5" />
+                    <FileText className="h-3.5 w-3.5" />
+                    <span>{lang === "hi" ? "फॉर्म देखें / प्रिंट" : "View / Print Form"}</span>
                   </Link>
-                  {app.status === "draft" && (
+                  {app.status !== "submitted_demo" && (
+                    <Link
+                      href={`/apply/${app.job_id}?applicationId=${app.id}`}
+                      className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-ink px-4 text-xs font-semibold text-white hover:bg-ink-2"
+                    >
+                      <span>
+                        {lang === "hi" ? "समीक्षा / जारी रखें" : "Review / Continue"}
+                      </span>
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                  )}
+                  {app.status !== "submitted_demo" && (
                     <button
                       type="button"
                       onClick={() => handleDeleteDraft(app.id)}

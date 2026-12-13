@@ -18,11 +18,13 @@ interface Turn {
   role: "user" | "assistant";
   text: string;
   jobs?: Array<{ id: string; title?: string | null }>;
+  confirm?: Array<{ field: string; value: string }>;
 }
 
 interface Reply {
   answer: string;
   extracted_fields?: Record<string, unknown>;
+  needs_confirmation?: Array<{ field: string; value: string }>;
   job_cards?: Array<{ id: string; title?: string | null }>;
 }
 
@@ -74,6 +76,15 @@ export function AssistantDock({
     setTurns((prev) => [...prev, { role: "assistant", text }]);
   }
 
+  async function saveField(field: string, value: string) {
+    try {
+      await apiFetch("/api/profile", { method: "PUT", body: JSON.stringify({ [field]: value }) });
+      addNote(`✅ ${labels[field] || field} ${hi ? "प्रोफ़ाइल में सेव हो गया" : "saved to profile"}: ${value}`);
+    } catch (err) {
+      addNote(err instanceof Error ? err.message : "Save failed.");
+    }
+  }
+
   async function send(override?: string) {
     const msg = (override ?? input).trim();
     if (!msg || sending) return;
@@ -97,6 +108,13 @@ export function AssistantDock({
         }),
       });
       const filled = onFields?.(res.extracted_fields || {}) ?? [];
+      // Form page nahi hai to profile mein save karne se pehle poochho
+      const confirm = [
+        ...Object.entries(res.extracted_fields || {})
+          .filter(([k]) => !filled.includes(k))
+          .map(([field, value]) => ({ field, value: String(value) })),
+        ...(res.needs_confirmation || []),
+      ];
       const names = filled.map((k) => labels[k] || k).join(", ");
       const filledNote = filled.length
         ? hi
@@ -105,7 +123,7 @@ export function AssistantDock({
         : "";
       setTurns((prev) => [
         ...prev,
-        { role: "assistant", text: res.answer + filledNote, jobs: res.job_cards },
+        { role: "assistant", text: res.answer + filledNote, jobs: res.job_cards, confirm },
       ]);
     } catch (err) {
       addNote(err instanceof Error ? err.message : "Unable to reach the AI assistant right now.");
@@ -182,6 +200,16 @@ export function AssistantDock({
                 >
                   {job.title}
                 </Link>
+              ))}
+              {t.confirm?.map((c) => (
+                <button
+                  key={`${c.field}-${c.value}`}
+                  type="button"
+                  onClick={() => void saveField(c.field, c.value)}
+                  className="mt-1.5 block rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-left font-semibold text-amber-900"
+                >
+                  {hi ? "सेव करें" : "Save"} {labels[c.field] || c.field}: {c.value}
+                </button>
               ))}
             </div>
           </div>
