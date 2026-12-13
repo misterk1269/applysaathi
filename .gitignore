@@ -26,3 +26,19 @@ Desktop.ini
 *.swp
 .vscode/
 .idea/
+
+# Next.js frontend
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+.env.local
+**/.env.local
+
+# FastAPI backend
+backend/.venv/
+backend/venv/
+backend/.env
+**/.env
+
+.pytest_cache/
+node_modules/

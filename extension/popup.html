@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>ApplySaathi Extension</title>
+    <style>
+      body {
+        width: 310px;
+        margin: 0;
+        padding: 16px;
+        font-family: system-ui, -apple-system, sans-serif;
+        background: #f8fafc;
+        color: #0f2547;
+      }
+      .card {
+        background: #fff;
+        border: 1px solid #dde4ee;
+        border-radius: 12px;
+        padding: 14px;
+      }
+      h1 {
+        margin: 0 0 6px;
+        font-size: 16px;
+      }
+      p {
+        margin: 4px 0 10px;
+        font-size: 12.5px;
+        color: #526277;
+        line-height: 1.45;
+      }
+      button {
+        width: 100%;
+        padding: 10px 12px;
+        border: 0;
+        border-radius: 10px;
+        font-weight: 600;
+        font-size: 13px;
+        cursor: pointer;
+        margin-top: 8px;
+      }
+      #fillBtn {
+        background: #0c8a66;
+        color: #fff;
+      }
+      #fillBtn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      #clearBtn {
+        background: #fff;
+        color: #0f2547;
+        border: 1px solid #dde4ee;
+      }
+      #status {
+        margin-top: 10px;
+        font-size: 12px;
+        font-weight: 600;
+        color: #0c8a66;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <h1>ApplySaathi Autofill</h1>
+      <p id="summary">Checking staged application draft…</p>
+      <button id="fillBtn" disabled>Fill Mock Portal Fields</button>
+      <button id="clearBtn">Clear Staged Draft</button>
+      <p style="margin-top:10px;font-size:11.5px;">
+        Safety rule: You must solve CAPTCHA, verify every field, and submit manually.
+      </p>
+      <div id="status"></div>
+    </div>
+    <script src="popup.js"></script>
+  </body>
+</html>
