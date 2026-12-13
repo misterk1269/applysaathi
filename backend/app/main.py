@@ -9,6 +9,8 @@ from fastapi.responses import JSONResponse
 from app.api.routes import ai, applications, documents, health, jobs, profile
 from app.config import get_settings
 
+import utils.transport
+import utils.session
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",

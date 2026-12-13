@@ -18,6 +18,11 @@ import {
   UserCheck,
   X,
 } from "lucide-react";
+import {
+  AssistantDock,
+  clearAssistantHistory,
+  type AssistantContext,
+} from "@/components/AssistantDock";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { LANG_COOKIE, MESSAGES, type Lang } from "@/lib/i18n";
 
@@ -38,12 +43,15 @@ export function AppShell({
   onLangChange,
   userName,
   userPhone,
+  assistant,
   children,
 }: {
   lang: Lang;
   onLangChange: (next: Lang) => void;
   userName?: string | null;
   userPhone?: string | null;
+  /** false = is page par side chatbot mat dikhao */
+  assistant?: AssistantContext | false;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -58,6 +66,8 @@ export function AppShell({
 
   async function handleSignOut() {
     await fetch("/api/auth/signout", { method: "POST" });
+    clearAssistantHistory();
+    localStorage.removeItem("as_autofill_payload");
     router.push("/");
     router.refresh();
   }
@@ -219,6 +229,8 @@ export function AppShell({
           })}
         </nav>
       </div>
+
+      {assistant !== false && <AssistantDock lang={lang} {...assistant} />}
     </div>
   );
 }
