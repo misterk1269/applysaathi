@@ -6,13 +6,10 @@ import { useEffect, useState } from "react";
 import {
   CheckCircle2,
   ExternalLink,
-  MessageSquare,
   Pencil,
   Save,
-  Send,
   ShieldCheck,
   Sparkles,
-  X,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { SkeletonCard } from "@/components/SkeletonCard";
@@ -20,6 +17,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { useAppContext } from "@/hooks/useAppContext";
 import { apiFetch } from "@/lib/api";
 import { FIELD_LABELS } from "@/lib/i18n";
+import { DOCUMENTS_CHANGED_EVENT } from "@/lib/upload-document";
 import type {
   ApplicationItem,
   DocumentItem,
@@ -46,16 +44,6 @@ const FORM_KEYS = [
   "percentage",
 ];
 
-interface SideChatTurn {
-  role: "user" | "assistant";
-  text: string;
-}
-
-interface SideChatReply {
-  answer: string;
-  extracted_fields?: Record<string, unknown>;
-}
-
 export default function GuidedApplyJobPage() {
   const params = useParams<{ jobId: string }>();
   const searchParams = useSearchParams();
@@ -74,12 +62,7 @@ export default function GuidedApplyJobPage() {
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Side chat panel
-  const [chatOpen, setChatOpen] = useState(false);
-  const [chatInput, setChatInput] = useState("");
-  const [chatSending, setChatSending] = useState(false);
   const [focusedField, setFocusedField] = useState<string | null>(null);
-  const [chatTurns, setChatTurns] = useState<SideChatTurn[]>([]);
 
   useEffect(() => {
     let active = true;
@@ -143,18 +126,16 @@ export default function GuidedApplyJobPage() {
     };
   }, [params.jobId, applicationIdParam, lang, profile]);
 
-  // Chat panel ka pehla message (language ke hisaab se)
+  // Chat ke "+" se upload hone par photo/signature status turant update ho
   useEffect(() => {
-    setChatTurns([
-      {
-        role: "assistant",
-        text:
-          lang === "hi"
-            ? "फॉर्म भरते समय कोई भी फ़ील्ड समझ न आए तो यहाँ पूछें। किसी फ़ील्ड पर क्लिक करके पूछेंगे तो मैं उसी के बारे में बताऊँगा।"
-            : "Ask me anything while filling this form. Click a field first and I will explain that field.",
-      },
-    ]);
-  }, [lang]);
+    function reload() {
+      apiFetch<{ documents: DocumentItem[] }>("/api/documents")
+        .then((res) => setDocs(res.documents || []))
+        .catch(() => {});
+    }
+    window.addEventListener(DOCUMENTS_CHANGED_EVENT, reload);
+    return () => window.removeEventListener(DOCUMENTS_CHANGED_EVENT, reload);
+  }, []);
 
   const docTypes = new Set(docs.map((d) => d.document_type));
   const hasPhoto = docTypes.has("photo");
@@ -235,81 +216,21 @@ export default function GuidedApplyJobPage() {
     }
   }
 
-  async function sendChat(textOverride?: string) {
-    const msg = (textOverride ?? chatInput).trim();
-    if (!msg || chatSending) return;
-    setChatInput("");
-    const history = chatTurns.slice(-6).map((t) => ({
-      user: t.role === "user" ? t.text : "",
-      answer: t.role === "assistant" ? t.text : "",
-    }));
-    setChatTurns((prev) => [...prev, { role: "user", text: msg }]);
-    setChatSending(true);
-    try {
-      const fieldNote = focusedField
-        ? `[Form field: ${labels[focusedField] || focusedField}] `
-        : "";
-      const res = await apiFetch<SideChatReply>("/api/ai/chat", {
-        method: "POST",
-        body: JSON.stringify({
-          message: fieldNote + msg,
-          lang,
-          job_id: params.jobId,
-          pending_field: null,
-          history,
-        }),
-      });
-
-      // Chat mein bataayi hui details form mein bhar do (profile mein save nahi hoti, Save Draft karna hoga)
-      const filled = Object.entries(res.extracted_fields || {}).filter(([k]) =>
-        FORM_KEYS.includes(k),
-      );
-      if (filled.length > 0) {
-        setFormData((prev) => ({
-          ...prev,
-          ...Object.fromEntries(filled.map(([k, v]) => [k, String(v)])),
-        }));
-      }
-
-      const filledNote =
-        filled.length > 0
-          ? lang === "hi"
-            ? `\n\n(फॉर्म में भरा गया: ${filled
-                .map(([k]) => labels[k] || k)
-                .join(", ")}. सेव करने के लिए "ड्राफ्ट सेव करें" दबाएँ।)`
-            : `\n\n(Filled in form: ${filled
-                .map(([k]) => labels[k] || k)
-                .join(", ")}. Press "Save Draft" to keep it.)`
-          : "";
-
-      setChatTurns((prev) => [
+  // Chat mein bataayi hui details form mein bhar do (profile mein save nahi hoti, Save Draft karna hoga)
+  function fillFromChat(fields: Record<string, unknown>) {
+    const filled = Object.entries(fields).filter(([k]) => FORM_KEYS.includes(k));
+    if (filled.length > 0) {
+      setFormData((prev) => ({
         ...prev,
-        { role: "assistant", text: res.answer + filledNote },
-      ]);
-    } catch (err) {
-      setChatTurns((prev) => [
-        ...prev,
-        {
-          role: "assistant",
-          text:
-            err instanceof Error
-              ? err.message
-              : "Unable to reach the AI assistant right now.",
-        },
-      ]);
-    } finally {
-      setChatSending(false);
+        ...Object.fromEntries(filled.map(([k, v]) => [k, String(v)])),
+      }));
     }
+    return filled.map(([k]) => k);
   }
 
   const labels = FIELD_LABELS[lang];
   const examQuery =
     job?.title?.toLowerCase().includes("ssc") ? "ssc" : "wbp";
-
-  const quickPrompts =
-    lang === "hi"
-      ? ["इस फ़ील्ड में क्या भरना है?", "इस फॉर्म के लिए कौन से दस्तावेज़ लगेंगे?"]
-      : ["What should I enter in this field?", "Which documents do I need for this form?"];
 
   return (
     <AppShell
@@ -317,6 +238,7 @@ export default function GuidedApplyJobPage() {
       onLangChange={setLang}
       userName={profile?.full_name}
       userPhone={profile?.mobile_number}
+      assistant={{ jobId: params.jobId, focusedField, onFields: fillFromChat }}
     >
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -469,7 +391,18 @@ export default function GuidedApplyJobPage() {
 
                 <Link
                   href={`/mock-portal?exam=${examQuery}&applicationId=${application?.id || ""}`}
-                  onClick={() => void saveDraft(reviewOk ? "reviewed" : "in_progress")}
+                  onClick={() => {
+                    localStorage.setItem(
+                      "as_autofill_payload",
+                      JSON.stringify({
+                        applicationId: application?.id,
+                        jobId: params.jobId,
+                        jobTitle: job?.title || "",
+                        data: formData,
+                      }),
+                    );
+                    void saveDraft(reviewOk ? "reviewed" : "in_progress");
+                  }}
                   className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-ok px-5 text-sm font-semibold text-white hover:bg-[#0a7556]"
                 >
                   <Sparkles className="h-4 w-4" />
@@ -538,107 +471,6 @@ export default function GuidedApplyJobPage() {
         )}
       </div>
 
-      {/* Side chat panel */}
-      {!chatOpen && (
-        <button
-          type="button"
-          onClick={() => setChatOpen(true)}
-          className="fixed bottom-20 right-4 z-50 inline-flex items-center gap-2 rounded-full bg-ok px-4 py-3 text-sm font-semibold text-white shadow-lg hover:bg-[#0a7556] lg:bottom-6"
-        >
-          <MessageSquare className="h-4 w-4" />
-          <span>{lang === "hi" ? "AI से पूछें" : "Ask AI"}</span>
-        </button>
-      )}
-
-      {chatOpen && (
-        <div className="fixed bottom-20 right-4 z-50 flex h-[28rem] w-[22rem] max-w-[calc(100vw-2rem)] flex-col rounded-2xl border border-line bg-white shadow-xl lg:bottom-6">
-          <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
-            <div className="min-w-0">
-              <p className="text-sm font-bold text-ink">
-                {lang === "hi" ? "ApplySaathi सहायक" : "ApplySaathi Assistant"}
-              </p>
-              <p className="truncate text-xs text-muted">
-                {focusedField
-                  ? `${lang === "hi" ? "फ़ील्ड" : "Field"}: ${labels[focusedField] || focusedField}`
-                  : lang === "hi"
-                    ? "कोई फ़ील्ड चुनें"
-                    : "Click a field to ask about it"}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setChatOpen(false)}
-              aria-label="Close chat"
-              className="grid h-8 w-8 place-items-center rounded-lg text-ink hover:bg-slate-100"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-
-          <div className="flex-1 space-y-2 overflow-y-auto p-3">
-            {chatTurns.map((t, i) => (
-              <div
-                key={i}
-                className={`flex ${t.role === "user" ? "justify-end" : "justify-start"}`}
-              >
-                <div
-                  className={`max-w-[88%] whitespace-pre-wrap rounded-2xl px-3 py-2 text-xs leading-relaxed ${
-                    t.role === "user"
-                      ? "bg-ok text-white"
-                      : "border border-line bg-[#f8fafc] text-ink"
-                  }`}
-                >
-                  {t.text}
-                </div>
-              </div>
-            ))}
-            {chatSending && (
-              <p className="text-xs text-muted">
-                {lang === "hi" ? "सोच रहा हूँ..." : "Thinking..."}
-              </p>
-            )}
-          </div>
-
-          <div className="flex flex-wrap gap-1.5 px-3 pb-2">
-            {quickPrompts.map((p) => (
-              <button
-                key={p}
-                type="button"
-                onClick={() => void sendChat(p)}
-                className="rounded-full border border-line px-2.5 py-1 text-[11px] font-semibold text-ink hover:border-ok hover:text-ok"
-              >
-                {p}
-              </button>
-            ))}
-          </div>
-
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void sendChat();
-            }}
-            className="flex items-center gap-2 border-t border-line p-2"
-          >
-            <input
-              type="text"
-              value={chatInput}
-              onChange={(e) => setChatInput(e.target.value)}
-              placeholder={
-                lang === "hi" ? "अपना सवाल लिखें..." : "Type your question..."
-              }
-              className="h-10 flex-1 rounded-xl border border-line px-3 text-xs text-ink focus:border-accent focus:outline-none"
-            />
-            <button
-              type="submit"
-              disabled={!chatInput.trim() || chatSending}
-              aria-label="Send"
-              className="grid h-10 w-10 place-items-center rounded-xl bg-ok text-white hover:bg-[#0a7556] disabled:opacity-50"
-            >
-              <Send className="h-4 w-4" />
-            </button>
-          </form>
-        </div>
-      )}
     </AppShell>
   );
 }

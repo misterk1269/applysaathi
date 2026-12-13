@@ -42,6 +42,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     window.location.origin,
   );
 
+  // Page khud live (ek-ek field) bharta hai to direct DOM fill na karein
+  if (document.documentElement.dataset.applysaathiLive) {
+    const count = Object.keys(FIELD_ALIASES).filter((key) => data[key]).length;
+    sendResponse({ ok: true, filledCount: count });
+    return true;
+  }
+
   // Also fill direct DOM inputs (works on static portal.html or multi-step DOM forms)
   for (const [key, aliases] of Object.entries(FIELD_ALIASES)) {
     const val = data[key];

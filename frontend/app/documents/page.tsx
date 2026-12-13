@@ -16,24 +16,22 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { useAppContext } from "@/hooks/useAppContext";
 import { apiFetch } from "@/lib/api";
 import { DOC_TYPE_LABELS, FIELD_LABELS } from "@/lib/i18n";
-import { fitImageToKbRange } from "@/lib/image-fit";
+import {
+  DOC_TYPES,
+  DOCUMENTS_CHANGED_EVENT,
+  acceptFor,
+  needsConsent,
+  uploadDocument,
+  type DocType,
+} from "@/lib/upload-document";
 import type { DocumentItem, OcrResult } from "@/lib/types";
-
-const DOC_TYPES = [
-  "marksheet",
-  "photo",
-  "signature",
-  "caste_certificate",
-  "domicile_certificate",
-  "other",
-] as const;
 
 export default function DocumentsPage() {
   const { lang, setLang, profile, refreshProfile } = useAppContext();
   const [docs, setDocs] = useState<DocumentItem[]>([]);
   const [loadingDocs, setLoadingDocs] = useState(true);
   const [selectedType, setSelectedType] =
-    useState<(typeof DOC_TYPES)[number]>("marksheet");
+    useState<DocType>("marksheet");
   const [supportingConsent, setSupportingConsent] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [runningOcrId, setRunningOcrId] = useState<string | null>(null);
@@ -60,12 +58,12 @@ export default function DocumentsPage() {
 
   useEffect(() => {
     void loadDocuments();
+    const reload = () => void loadDocuments();
+    window.addEventListener(DOCUMENTS_CHANGED_EVENT, reload);
+    return () => window.removeEventListener(DOCUMENTS_CHANGED_EVENT, reload);
   }, [loadDocuments]);
 
-  const needsSupportingConsent =
-    selectedType === "caste_certificate" ||
-    selectedType === "domicile_certificate" ||
-    selectedType === "other";
+  const needsSupportingConsent = needsConsent(selectedType);
 
   async function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const rawFile = e.target.files?.[0];
@@ -75,59 +73,16 @@ export default function DocumentsPage() {
     setErrorMsg(null);
     setStatusMsg(null);
 
-    if (needsSupportingConsent && !supportingConsent) {
-      setErrorMsg(
-        lang === "hi"
-          ? "सहायक प्रमाणपत्र अपलोड करने से पहले कृपया सहमति चेकबॉक्स चुनें।"
-          : "Please confirm explicit consent before uploading supporting certificates.",
-      );
-      return;
-    }
-
-    let uploadFile = rawFile;
-    if (selectedType === "photo") {
-      const resized = await fitImageToKbRange(rawFile, 20, 50);
-      if (!resized) {
-        setErrorMsg(
-          lang === "hi"
-            ? "पासपोर्ट फोटो 20–50 KB में नहीं बदल सका। कृपया साफ़ फोटो चुनें।"
-            : "Could not compress passport photo into 20–50 KB. Try a clearer image.",
-        );
-        return;
-      }
-      uploadFile = resized;
-    } else if (selectedType === "signature") {
-      const resized = await fitImageToKbRange(rawFile, 10, 20);
-      if (!resized) {
-        setErrorMsg(
-          lang === "hi"
-            ? "हस्ताक्षर 10–20 KB में नहीं बदल सका। कृपया साफ़ फोटो चुनें।"
-            : "Could not compress signature into 10–20 KB. Try a clearer image.",
-        );
-        return;
-      }
-      uploadFile = resized;
-    }
-
-    const formData = new FormData();
-    formData.append("document_type", selectedType);
-    formData.append("consent_confirmed", String(!needsSupportingConsent || supportingConsent));
-    formData.append("file", uploadFile);
-
     setUploading(true);
     try {
-      const res = await apiFetch<{ document: DocumentItem }>("/api/documents/upload", {
-        method: "POST",
-        body: formData,
-      });
+      const document = await uploadDocument(selectedType, rawFile, lang, supportingConsent);
       setStatusMsg(
         lang === "hi"
           ? "दस्तावेज़ प्राइवेट स्टोरेज में सुरक्षित रूप से अपलोड हो गया।"
           : "Document uploaded to private storage.",
       );
-      await loadDocuments();
-      if (selectedType === "marksheet" && res.document?.id) {
-        await handleRunOcr(res.document.id);
+      if (selectedType === "marksheet" && document?.id) {
+        await handleRunOcr(document.id);
       }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Upload failed.");
@@ -272,7 +227,7 @@ export default function DocumentsPage() {
                 id="docType"
                 value={selectedType}
                 onChange={(e) =>
-                  setSelectedType(e.target.value as (typeof DOC_TYPES)[number])
+                  setSelectedType(e.target.value as DocType)
                 }
                 className="h-11 rounded-xl border border-line bg-white px-3.5 text-sm text-ink focus:border-accent focus:outline-none"
               >
@@ -299,11 +254,7 @@ export default function DocumentsPage() {
                 type="file"
                 className="hidden"
                 disabled={uploading}
-                accept={
-                  selectedType === "photo" || selectedType === "signature"
-                    ? "image/jpeg,image/png"
-                    : "image/jpeg,image/png,application/pdf"
-                }
+                accept={acceptFor(selectedType)}
                 onChange={handleFileSelect}
               />
             </label>

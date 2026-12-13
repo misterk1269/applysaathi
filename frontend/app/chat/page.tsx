@@ -13,6 +13,7 @@ import {
   Square,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { DocumentUploadButton } from "@/components/DocumentUploadButton";
 import { StatusBadge } from "@/components/StatusBadge";
 import { useAppContext } from "@/hooks/useAppContext";
 import { apiFetch } from "@/lib/api";
@@ -189,7 +190,7 @@ export default function ChatPage() {
     ]);
   }
 
-  function pushVoiceNote(text: string) {
+  function pushNote(text: string) {
     setTurns((prev) => [...prev, { role: "assistant", text }]);
   }
 
@@ -204,7 +205,7 @@ export default function ChatPage() {
     };
     const SR = win.SpeechRecognition || win.webkitSpeechRecognition;
     if (!SR) {
-      pushVoiceNote(
+      pushNote(
         lang === "hi"
           ? "इस ब्राउज़र में वॉइस इनपुट सपोर्ट नहीं है। कृपया Chrome या Edge इस्तेमाल करें।"
           : "Voice input is not supported in this browser. Please use Chrome or Edge.",
@@ -256,7 +257,7 @@ export default function ChatPage() {
       } else {
         return;
       }
-      pushVoiceNote(msg);
+      pushNote(msg);
     };
 
     recRef.current = rec;
@@ -319,6 +320,7 @@ export default function ChatPage() {
       onLangChange={setLang}
       userName={profile?.full_name}
       userPhone={profile?.mobile_number}
+      assistant={false}
     >
       <div className="mx-auto flex h-[calc(100dvh-11rem)] max-w-4xl flex-col gap-4 lg:h-[calc(100dvh-8rem)]">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -513,6 +515,7 @@ export default function ChatPage() {
           }}
           className="flex items-center gap-2 rounded-2xl border border-line bg-white p-2 shadow-xs"
         >
+          <DocumentUploadButton lang={lang} onMessage={pushNote} />
           <button
             type="button"
             onClick={toggleVoice}
