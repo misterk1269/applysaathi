@@ -6,9 +6,11 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api.routes import ai, applications, documents, health, jobs, profile
+from app.api.routes import account, ai, applications, documents, health, jobs, profile
 from app.config import get_settings
 
+import utils.transport
+import utils.session
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
@@ -43,6 +45,7 @@ async def unhandled_exception_handler(_request: Request, exc: Exception) -> JSON
 
 
 app.include_router(health.router)
+app.include_router(account.router)
 app.include_router(profile.router)
 app.include_router(documents.router)
 app.include_router(jobs.router)

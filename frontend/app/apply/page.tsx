@@ -67,11 +67,9 @@ export default function ApplyIndexPage() {
             title={lang === "hi" ? "कोई नौकरी सूची नहीं" : "No job listings yet"}
             description={
               lang === "hi"
-                ? "पहले backend/scripts/seed_demo_jobs.py चलाकर डेमो नौकरियाँ जोड़ें या सीधे मॉक पोर्टल देखें।"
-                : "Seed demo jobs with backend/scripts/seed_demo_jobs.py, or preview the mock portal directly."
+                ? "पहले backend/scripts/seed_demo_jobs.py चलाकर डेमो नौकरियाँ जोड़ें "
+                : "Seed demo jobs with backend/scripts/seed_demo_jobs.py."
             }
-            actionLabel={lang === "hi" ? "मॉक पोर्टल खोलें" : "Open Mock Portal"}
-            actionHref="/mock-portal"
           />
         ) : (
           <div className="grid gap-4 sm:grid-cols-2">

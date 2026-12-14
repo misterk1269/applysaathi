@@ -215,3 +215,44 @@ def test_existing_draft_is_reused(monkeypatch):
         assert resp.json()["application"]["id"] == "open"
     finally:
         app.dependency_overrides.clear()
+
+
+def test_account_deletion_only_touches_own_rows(monkeypatch):
+    import httpx
+
+    calls = []
+    files = [[{"name": "photo_1.jpg"}], []]
+
+    def handler(request):
+        calls.append((request.method, str(request.url), request.content.decode()))
+        if "/object/list/" in str(request.url):
+            return httpx.Response(200, json=files.pop(0))
+        return httpx.Response(200, json=[{"name": "x"}])
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(
+        httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw)
+    )
+    app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(
+        id="u1", phone="", user_metadata={}, access_token="t"
+    )
+
+    def settings(key):
+        app.dependency_overrides[get_settings] = lambda: Settings(
+            supabase_url="https://example.supabase.co",
+            supabase_publishable_key="test",
+            supabase_service_role_key=key,
+        )
+
+    try:
+        settings("")
+        assert client.post("/api/account/delete", json={"confirm": "DELETE"}).status_code == 503
+        settings("secret")
+        assert client.post("/api/account/delete", json={"confirm": "no"}).status_code == 422
+        assert calls == []
+
+        assert client.post("/api/account/delete", json={"confirm": "DELETE"}).status_code == 200
+        assert calls[-1][:2] == ("DELETE", "https://example.supabase.co/auth/v1/admin/users/u1")
+        assert all("u1" in url or "u1" in body for _, url, body in calls)
+    finally:
+        app.dependency_overrides.clear()

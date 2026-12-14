@@ -232,12 +232,6 @@ export default function DashboardPage() {
                 title: lang === "hi" ? "नौकरियाँ देखें" : "Browse Jobs",
                 sub: lang === "hi" ? "पात्रता के अनुसार" : "Check notices",
               },
-              {
-                href: "/mock-portal",
-                icon: Sparkles,
-                title: lang === "hi" ? "मॉक पोर्टल टेस्ट" : "Test Mock Portal",
-                sub: lang === "hi" ? "लाइव ऑटोफिल डेमो" : "Safe autofill demo",
-              },
             ].map(({ href, icon: Icon, title, sub }) => (
               <Link
                 key={href}

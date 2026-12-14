@@ -9,6 +9,8 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import llm
 import validate
 
+import utils.transport
+import utils.session
 os.makedirs('data/uploads', exist_ok=True)
 RV = 'data/reviews.json'
 
