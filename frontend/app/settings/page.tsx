@@ -1,22 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { LogOut, ShieldCheck } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { DeleteControls } from "@/components/DeleteControls";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { useAppContext } from "@/hooks/useAppContext";
 import { formatIndianPhone } from "@/lib/phone";
 
 export default function SettingsPage() {
-  const router = useRouter();
   const { lang, setLang, profile } = useAppContext();
-
-  async function handleSignOut() {
-    await fetch("/api/auth/signout", { method: "POST" });
-    router.push("/");
-    router.refresh();
-  }
 
   return (
     <AppShell
@@ -93,14 +86,7 @@ export default function SettingsPage() {
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={handleSignOut}
-            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-rose-200 px-5 text-sm font-semibold text-rose-700 hover:bg-rose-50"
-          >
-            <LogOut className="h-4 w-4" />
-            <span>{lang === "hi" ? "लॉग आउट करें" : "Sign out"}</span>
-          </button>
+          <DeleteControls lang={lang} />
         </section>
       </div>
     </AppShell>

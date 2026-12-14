@@ -315,9 +315,9 @@ class SupabaseUserClient:
         async with httpx.AsyncClient(timeout=12.0) as client:
             resp = await client.delete(
                 f"{self.base_url}/rest/v1/applications?id=eq.{app_id}&user_id=eq.{user_id}",
-                headers=self._headers(),
+                headers=self._headers({"Prefer": "return=representation"}),
             )
-        if resp.status_code not in (200, 204):
+        if resp.status_code != 200 or not resp.json():
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Only draft applications belonging to your account can be deleted.",

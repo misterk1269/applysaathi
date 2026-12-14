@@ -5,7 +5,6 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import {
   Briefcase,
-  CheckSquare,
   FileCheck2,
   FolderOpen,
   LayoutDashboard,
@@ -110,20 +109,6 @@ export function AppShell({
           );
         })}
 
-        <div className="pt-3">
-          <Link
-            href="/mock-portal"
-            onClick={() => setDrawerOpen(false)}
-            className={`flex min-h-11 items-center gap-3 rounded-xl border border-white/15 px-3.5 text-sm font-semibold transition ${
-              pathname.startsWith("/mock-portal")
-                ? "bg-white text-ink"
-                : "text-slate-200 hover:bg-white/10"
-            }`}
-          >
-            <CheckSquare className="h-4 w-4 shrink-0" aria-hidden />
-            <span>{t.nav.mockPortal}</span>
-          </Link>
-        </div>
       </nav>
 
       <div className="border-t border-white/10 p-3">

@@ -185,14 +185,6 @@ export default async function HomePage({
               >
                 {t.loginBtn}
               </Link>
-              <Link
-                href="/mock-portal"
-                className="inline-flex h-11 items-center justify-center rounded-xl border border-dashed border-line bg-white/70 text-sm font-semibold text-accent transition hover:bg-white"
-              >
-                {lang === "hi"
-                  ? "डेमो सरकारी पोर्टल देखें"
-                  : "Preview Mock Government Portal"}
-              </Link>
             </div>
             {!supabaseReady && (
               <p className="mt-4 text-xs leading-relaxed text-saffron">
